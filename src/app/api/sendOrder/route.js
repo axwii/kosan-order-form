@@ -1,6 +1,77 @@
 import nodemailer from "nodemailer";
 import { NextResponse } from "next/server";
 
+const { TENANT_ID, CLIENT_ID, CLIENT_SECRET, EMAIL_USER, EMAIL_PASS } =
+  process.env;
+
+// Graph bruges, når TENANT_ID, CLIENT_ID og CLIENT_SECRET er sat i Vercel.
+// Ellers sendes der via SMTP med adgangskode (EMAIL_PASS) som hidtil.
+const useGraph = Boolean(TENANT_ID && CLIENT_ID && CLIENT_SECRET);
+
+async function getGraphToken() {
+  const res = await fetch(
+    `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`,
+    {
+      method: "POST",
+      body: new URLSearchParams({
+        client_id: CLIENT_ID,
+        client_secret: CLIENT_SECRET,
+        scope: "https://graph.microsoft.com/.default",
+        grant_type: "client_credentials",
+      }),
+    },
+  );
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(
+      `Kunne ikke hente token: ${data.error} – ${data.error_description}`,
+    );
+  }
+  return data.access_token;
+}
+
+async function sendWithGraph(token, { to, subject, html }) {
+  const res = await fetch(
+    `https://graph.microsoft.com/v1.0/users/${EMAIL_USER}/sendMail`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        message: {
+          subject,
+          body: { contentType: "HTML", content: html },
+          toRecipients: [{ emailAddress: { address: to } }],
+        },
+        saveToSentItems: true,
+      }),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(
+      `Graph sendMail fejlede (${res.status}): ${await res.text()}`,
+    );
+  }
+}
+
+// Returnerer en funktion, der sender én mail – via Graph eller SMTP.
+async function createSender() {
+  if (useGraph) {
+    const token = await getGraphToken();
+    return (mail) => sendWithGraph(token, mail);
+  }
+
+  const transporter = nodemailer.createTransport({
+    host: "smtp.office365.com",
+    port: 587,
+    secure: false,
+    auth: { user: EMAIL_USER, pass: EMAIL_PASS },
+  });
+  return (mail) => transporter.sendMail({ from: EMAIL_USER, ...mail });
+}
+
 export async function POST(req) {
   const body = await req.json();
   const {
@@ -18,19 +89,8 @@ export async function POST(req) {
     ...products
   } = body;
 
-  console.log("EMAIL_USER:", process.env.EMAIL_USER);
-  console.log("EMAIL_PASS:", process.env.EMAIL_PASS);
-
   try {
-    const transporter = nodemailer.createTransport({
-      host: "smtp-mail.outlook.com",
-      port: 587,
-      secure: false,
-      auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-      },
-    });
+    const send = await createSender();
 
     const regularProductRows = Object.entries(products)
       .filter(([key]) => !key.includes("Afhentning"))
@@ -39,29 +99,11 @@ export async function POST(req) {
           `<tr>
              <td style="padding: 8px; border: 1px solid #ddd;">${key}</td>
              <td style="padding: 8px; border: 1px solid #ddd; text-align: center;">${value}</td>
-           </tr>`
+           </tr>`,
       )
       .join("");
 
-    const emailContent = {
-      text: `
-        Firmanavn: ${companyName}
-        Email: ${email}
-        Kundenummer: ${customerNumber}
-        Reference nummer: ${referenceNumber}
-        Telefonnummer: ${phoneNumber}
-        Kontakt person: ${contactName}
-        Leveringsadresse: ${address}
-        Postnummer: ${postalCode}
-        By: ${city}
-        Kommentarer: ${comments}
-        Produkter:
-        ${Object.entries(products)
-          .filter(([key]) => !key.includes("Afhentning"))
-          .map(([key, value]) => `${key}: ${value}`)
-          .join("\n")}
-      `,
-      html: `
+    const html = `
         <p>Firmanavn: <strong>${companyName}</strong></p>
         <p>Email: <strong>${email}</strong></p>
         <p>Kundenummer: <strong>${customerNumber}</strong></p>
@@ -86,35 +128,35 @@ export async function POST(req) {
             ${regularProductRows}
           </tbody>
         </table>
-      `,
-    };
+      `;
 
-    const mailOptions = {
-      from: process.env.EMAIL_USER,
+    await send({
       to: "bestilling@kosan-albertslund.dk",
       subject: `Ny gasbestilling fra ${companyName}`,
-      ...emailContent,
-    };
+      html,
+    });
 
-    const confirmationMailOptions = {
-      from: process.env.EMAIL_USER,
-      to: email,
-      subject: `Bekræftelse af din bestilling hos Kosan Gascenter København og Nordsjælland`,
-      ...emailContent,
-    };
-
-    await transporter.sendMail(mailOptions);
-    await transporter.sendMail(confirmationMailOptions);
+    // Ordren er modtaget nu. Fejler bekræftelsen til kunden, logges det,
+    // men kunden får stadig succesbeskeden, så de ikke bestiller igen.
+    try {
+      await send({
+        to: email,
+        subject: `Bekræftelse af din bestilling hos Kosan Gascenter København og Nordsjælland`,
+        html,
+      });
+    } catch (confirmationError) {
+      console.error("Bekræftelsesmail til kunden fejlede:", confirmationError);
+    }
 
     return NextResponse.json(
       { message: "Bestillingen er sendt! Tak for din ordre." },
-      { status: 200 }
+      { status: 200 },
     );
   } catch (error) {
     console.error(error);
     return NextResponse.json(
       { message: "Ups! Noget gik galt. Prøv igen eller kontakt os for hjælp." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
