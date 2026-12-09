@@ -118,7 +118,7 @@ const CustomerForm = () => {
             <FormInput label="Kundenummer" id="customerNumber" name="customerNumber" inputMode="numeric" />
             <FormInput label="Reference nummer" id="referenceNumber" name="referenceNumber" inputMode="numeric" />
             <FormInput label="Kontakt person" id="contactName" name="contactName" />
-            <FormInput label="Kontakt telefonnummer" id="phoneNumber" name="phoneNumber" type="tel" pattern="[0-9]+" required autoComplete="tel" />
+            <FormInput label="Kontakt telefonnummer" id="phoneNumber" name="phoneNumber" type="tel" pattern="(\+?45)? ?([0-9] ?){7}[0-9]" title="8 cifre, evt. med +45 eller 45 foran" required autoComplete="tel" />
             <FormInput label="Leveringsadresse" id="address" name="address" required />
             <FormInput label="Postnummer" id="postalCode" name="postalCode" inputMode="numeric" required />
             <FormInput label="By" id="city" name="city" required />
