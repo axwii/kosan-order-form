@@ -1,6 +1,27 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-custom-green: #5B7813;
+  --color-custom-green-hover: #4A6210;
+  --color-kosan-orange: rgb(250, 166, 22);
+  --color-kosan-light-blue: rgb(163, 204, 238);
+  --color-kosan-dark-blue: rgb(25, 90, 159);
+  --color-kosan-light-purple: rgb(190, 140, 184);
+  --color-kosan-dark-purple: rgb(124, 27, 103);
+  --color-kosan-light-sand: rgb(238, 234, 213);
+  --color-kosan-dark-sand: rgb(146, 143, 122);
+  --color-cutom-red: #701717;
+  --color-custom-green-active: #4A6510;
+}
+
+/* Tailwind 4 viser ikke længere en hånd-cursor på knapper som standard. */
+@layer base {
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
 
 :root {
   --background: #ffffff;

@@ -68,7 +68,7 @@ const ProductCard = ({
           className="border border-gray-300 rounded-lg bg-white"
         />
       </figure>
-      <div className="flex flex-col justify-between flex-grow ml-4">
+      <div className="flex flex-col justify-between grow ml-4">
         <div>
           <h1 className="font-bold flex flex-row justify-between flex-wrap">{highlightAfhentning(name)}</h1>
           <p>Varenr. {varenr}</p>
